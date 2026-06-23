@@ -1,0 +1,730 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>材料实验数据处理台 | XRD & 力学测试</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap');
+  :root{
+    --bg:#0B0E11; --panel:#13171C; --panel-2:#191E25; --line:#262C34;
+    --text:#E8E6E0; --muted:#8A92A0; --amber:#FFB000; --amber-dim:#7A5800;
+    --cyan:#4FD8E8; --red:#E2574C; --green:#5FD68B; --violet:#B79CF5;
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;background:var(--bg);color:var(--text);font-family:'IBM Plex Mono',monospace;}
+  h1,.display{font-family:'Space Grotesk',sans-serif;}
+  .chassis{max-width:1180px;margin:0 auto;padding:28px 20px 60px;}
+  header{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:1px solid var(--line);
+    padding-bottom:18px;margin-bottom:20px;flex-wrap:wrap;gap:12px;}
+  header .title{font-weight:700;font-size:22px;}
+  header .title small{display:block;font-family:'IBM Plex Mono',monospace;font-weight:400;
+    font-size:12px;color:var(--muted);letter-spacing:1px;margin-top:4px;}
+  header .badge{font-size:11px;color:var(--muted);border:1px solid var(--line);padding:5px 10px;border-radius:3px;}
+
+  .tabs{display:flex;gap:8px;margin-bottom:20px;}
+  .tab{flex:1;text-align:center;padding:12px;background:var(--panel);border:1px solid var(--line);
+    border-radius:6px;cursor:pointer;font-size:13px;color:var(--muted);letter-spacing:0.3px;}
+  .tab.active{color:var(--amber);border-color:var(--amber-dim);background:var(--panel-2);}
+
+  .panel{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:20px;margin-bottom:18px;}
+  .panel h2{font-size:13px;color:var(--muted);text-transform:uppercase;letter-spacing:1.2px;margin:0 0 14px;}
+
+  .drop{border:1.5px dashed var(--line);border-radius:6px;padding:30px;text-align:center;
+    color:var(--muted);font-size:13px;cursor:pointer;transition:border-color .15s;}
+  .drop.drag{border-color:var(--amber);color:var(--amber);}
+  .drop input{display:none;}
+  .filename{font-size:12px;color:var(--cyan);margin-top:10px;}
+
+  .row{display:flex;gap:14px;flex-wrap:wrap;margin-top:14px;}
+  .field{flex:1;min-width:140px;}
+  .field label{display:block;font-size:11.5px;color:var(--muted);margin-bottom:6px;}
+  .field input,.field select{width:100%;background:var(--panel-2);border:1px solid var(--line);
+    color:var(--text);padding:8px;border-radius:4px;font-family:'IBM Plex Mono',monospace;font-size:12.5px;}
+
+  .scope{background:#070A0D;border:1px solid var(--line);border-radius:6px;padding:16px;margin-top:6px;}
+  canvas{width:100%;display:block;}
+  .legend{display:flex;gap:16px;font-size:11px;color:var(--muted);margin-top:10px;flex-wrap:wrap;}
+  .legend span{display:flex;align-items:center;gap:6px;}
+  .swatch{width:12px;height:3px;display:inline-block;}
+
+  .num-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-top:16px;}
+  .num-card{background:var(--panel-2);border:1px solid var(--line);border-radius:5px;padding:12px 14px;}
+  .num-card .label{font-size:10.5px;color:var(--muted);text-transform:uppercase;letter-spacing:0.5px;}
+  .num-card .num{font-size:17px;color:var(--cyan);font-weight:600;margin-top:4px;}
+
+  .btn{background:transparent;border:1px solid var(--amber-dim);color:var(--amber);padding:9px 16px;
+    border-radius:4px;font-family:'IBM Plex Mono',monospace;font-size:12px;cursor:pointer;}
+  .btn:hover{background:rgba(255,176,0,.08);}
+  .btn.secondary{border-color:var(--line);color:var(--muted);}
+
+  .note{font-size:11.5px;color:var(--muted);line-height:1.7;margin-top:14px;
+    border-top:1px solid var(--line);padding-top:14px;}
+  .note b{color:var(--amber);}
+  .hidden{display:none;}
+  table{width:100%;font-size:12px;border-collapse:collapse;margin-top:10px;}
+  table th,table td{border-bottom:1px solid var(--line);padding:7px 8px;text-align:left;color:var(--text);}
+  table th{color:var(--muted);font-weight:500;}
+</style>
+</head>
+<body>
+<div class="chassis">
+
+  <header>
+    <div class="title">材料实验数据处理台
+      <small>XRD PEAK ANALYSIS &amp; TENSILE/COMPRESSION CURVE PROCESSOR</small>
+    </div>
+    <div class="badge">本地处理 · 数据不上传任何服务器</div>
+  </header>
+
+  <div class="tabs">
+    <div class="tab active" data-tab="xrd">XRD 衍射数据分析</div>
+    <div class="tab" data-tab="mech">拉伸/压缩力学曲线分析</div>
+  </div>
+
+  <!-- ===================== XRD TAB ===================== -->
+  <div id="tab-xrd">
+    <div class="panel">
+      <h2>1. 上传数据（支持单个或批量多个文件）</h2>
+      <div class="drop" id="xrdDrop">
+        拖拽 1～1000+ 个文件到此处，或点击选择（可多选）<br>
+        <span style="font-size:11px">支持 .csv / .txt，两列数据：第一列 2θ(°)，第二列 强度(Intensity)。逗号、空格、Tab 分隔均可自动识别。一次选多个文件即自动批量处理。</span>
+        <input type="file" id="xrdFile" accept=".csv,.txt" multiple>
+      </div>
+      <div class="filename" id="xrdFilename"></div>
+      <div id="xrdProgress" class="hidden" style="margin-top:10px;">
+        <div style="background:var(--panel-2);border:1px solid var(--line);border-radius:4px;height:8px;overflow:hidden;">
+          <div id="xrdProgressBar" style="background:var(--amber);height:100%;width:0%;transition:width .1s;"></div>
+        </div>
+        <div style="font-size:11px;color:var(--muted);margin-top:6px;" id="xrdProgressText"></div>
+      </div>
+    </div>
+
+    <div class="panel hidden" id="xrdBatchPanel">
+      <h2>2. 批量总览（<span id="xrdBatchCount">0</span> 组样品）</h2>
+      <div class="row" style="margin-bottom:4px;">
+        <div class="field">
+          <label>排序方式</label>
+          <select id="xrdSortKey">
+            <option value="cryst_desc">结晶度（高→低，优先看可能晶化的）</option>
+            <option value="cryst_asc">结晶度（低→高）</option>
+            <option value="peaks_desc">结晶峰数量（多→少）</option>
+            <option value="name">文件名</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>筛选</label>
+          <select id="xrdFilterKey">
+            <option value="all">显示全部</option>
+            <option value="flagged">只看可能晶化的样品（结晶峰&gt;0）</option>
+          </select>
+        </div>
+      </div>
+      <table id="xrdBatchTable">
+        <thead><tr><th>#</th><th>文件名</th><th>非晶占比</th><th>结晶度</th><th>结晶峰数</th><th>馒头峰中心</th><th>状态</th></tr></thead>
+        <tbody></tbody>
+      </table>
+      <div class="row" style="margin-top:14px;">
+        <button class="btn" id="xrdBatchExport">导出全部批量结果汇总 CSV</button>
+        <button class="btn secondary" id="xrdBatchClear">清空，重新上传</button>
+      </div>
+      <div class="note"><b>点击表格中任意一行</b>，下方会展开该样品的完整谱图与详情，和单文件分析效果完全一样——批量模式不是"压缩版"，是同时把每一份都做了完整分析，只是省去了你一个个上传、一个个看的时间。</div>
+    </div>
+
+    <div class="panel hidden" id="xrdResultPanel">
+      <h2 id="xrdDetailTitle">详情</h2>
+      <div class="row">
+        <div class="field">
+          <label>背景基线（自动估算，可手动微调系数）</label>
+          <input type="range" id="xrdBaselineK" min="0" max="2" step="0.05" value="0.6">
+        </div>
+        <div class="field">
+          <label>结晶峰判定阈值（高于基线的倍数）</label>
+          <input type="range" id="xrdPeakThresh" min="1.05" max="3" step="0.05" value="1.3">
+        </div>
+      </div>
+      <div class="scope">
+        <canvas id="xrdCanvas" width="1600" height="480"></canvas>
+        <div class="legend">
+          <span><span class="swatch" style="background:var(--amber)"></span>原始衍射曲线</span>
+          <span><span class="swatch" style="background:var(--violet)"></span>估算背景基线（非晶馒头峰基底）</span>
+          <span><span class="swatch" style="background:var(--red)"></span>识别出的结晶峰区域</span>
+        </div>
+      </div>
+      <div class="num-grid">
+        <div class="num-card"><div class="label">非晶/总面积占比</div><div class="num" id="xrdAmorphFrac">—</div></div>
+        <div class="num-card"><div class="label">估算结晶度</div><div class="num" id="xrdCryst">—</div></div>
+        <div class="num-card"><div class="label">检出结晶峰数量</div><div class="num" id="xrdPeakCount">—</div></div>
+        <div class="num-card"><div class="label">馒头峰中心 2θ</div><div class="num" id="xrdHaloPos">—</div></div>
+      </div>
+      <table id="xrdPeakTable"><thead><tr><th>峰位 2θ(°)</th><th>峰强</th><th>可能对应相（需自行比对PDF卡片库核实）</th></tr></thead><tbody></tbody></table>
+      <div class="note">
+        <b>怎么用这个结果：</b> 非晶合金标准XRD谱图应该只有一个宽馒头峰、没有尖锐结晶峰。如果"检出结晶峰数量"&gt;0，说明样品可能发生了局部晶化——这正是文档里提到的"工业料杂质晶化中毒"问题的直接证据。把这个数字和峰位记下来，配合DSC一起判断晶化程度。<br>
+        <b>重要：</b> 这是峰值检测和面积估算的快速预筛工具，不是Rietveld精修，真正定量结晶度分析仍建议用专业软件（Jade、HighScore、TOPAS）复核。
+      </div>
+      <button class="btn secondary" id="xrdExport">导出处理结果 CSV</button>
+    </div>
+  </div>
+
+  <!-- ===================== MECH TAB ===================== -->
+  <div id="tab-mech" class="hidden">
+    <div class="panel">
+      <h2>1. 上传数据（支持单个或批量多个文件）</h2>
+      <div class="drop" id="mechDrop">
+        拖拽 1～1000+ 个文件到此处，或点击选择（可多选）<br>
+        <span style="font-size:11px">两列数据：第一列 应变(mm/mm 或 %)，第二列 应力(MPa)。若设备导出的是位移-载荷，先用下方换算。一次选多个文件即自动批量处理。</span>
+        <input type="file" id="mechFile" accept=".csv,.txt" multiple>
+      </div>
+      <div class="filename" id="mechFilename"></div>
+      <div id="mechProgress" class="hidden" style="margin-top:10px;">
+        <div style="background:var(--panel-2);border:1px solid var(--line);border-radius:4px;height:8px;overflow:hidden;">
+          <div id="mechProgressBar" style="background:var(--amber);height:100%;width:0%;transition:width .1s;"></div>
+        </div>
+        <div style="font-size:11px;color:var(--muted);margin-top:6px;" id="mechProgressText"></div>
+      </div>
+      <div class="row">
+        <div class="field"><label>应变单位</label>
+          <select id="strainUnit"><option value="ratio">mm/mm（小数，如0.02）</option><option value="pct">%（如2.0表示2%）</option></select>
+        </div>
+        <div class="field"><label>原始数据是否为 位移(mm)-载荷(N)？</label>
+          <select id="isRaw"><option value="no">不是，已是应力-应变</option><option value="yes">是，需要换算</option></select>
+        </div>
+      </div>
+      <div class="row hidden" id="rawConvertRow">
+        <div class="field"><label>试样标距 / 初始长度 L0 (mm)</label><input type="number" id="L0" value="10"></div>
+        <div class="field"><label>试样横截面积 A0 (mm²)</label><input type="number" id="A0" value="2"></div>
+      </div>
+    </div>
+
+    <div class="panel hidden" id="mechBatchPanel">
+      <h2>2. 批量总览（<span id="mechBatchCount">0</span> 组样品）</h2>
+      <div class="row" style="margin-bottom:4px;">
+        <div class="field">
+          <label>排序方式</label>
+          <select id="mechSortKey">
+            <option value="frac_desc">断裂应变（高→低，优先看塑性最好的）</option>
+            <option value="frac_asc">断裂应变（低→高）</option>
+            <option value="uts_desc">极限强度（高→低）</option>
+            <option value="name">文件名</option>
+          </select>
+        </div>
+      </div>
+      <table id="mechBatchTable">
+        <thead><tr><th>#</th><th>文件名</th><th>弹性模量E</th><th>屈服强度</th><th>UTS</th><th>断裂应变</th><th>韧性</th><th>塑性</th></tr></thead>
+        <tbody></tbody>
+      </table>
+      <div class="row" style="margin-top:14px;">
+        <button class="btn" id="mechBatchExport">导出全部批量结果汇总 CSV</button>
+        <button class="btn secondary" id="mechBatchClear">清空，重新上传</button>
+      </div>
+      <div class="note"><b>点击表格中任意一行</b>展开该样品完整曲线，适合用来对比"改性前后"一整批样品，比如声学结构处理组 vs 对照组各测10根，丢进来一次出结果，直接看哪组断裂应变和韧性更高。</div>
+    </div>
+
+    <div class="panel hidden" id="mechResultPanel">
+      <h2 id="mechDetailTitle">结果</h2>
+      <div class="scope">
+        <canvas id="mechCanvas" width="1600" height="480"></canvas>
+        <div class="legend">
+          <span><span class="swatch" style="background:var(--amber)"></span>应力-应变曲线</span>
+          <span><span class="swatch" style="background:var(--cyan)"></span>弹性段拟合线</span>
+          <span><span class="swatch" style="background:var(--red)"></span>屈服点 / 断裂点</span>
+        </div>
+      </div>
+      <div class="num-grid">
+        <div class="num-card"><div class="label">弹性模量 E</div><div class="num" id="mechE">—</div></div>
+        <div class="num-card"><div class="label">屈服强度 (0.2%偏移法)</div><div class="num" id="mechYield">—</div></div>
+        <div class="num-card"><div class="label">极限强度 UTS</div><div class="num" id="mechUTS">—</div></div>
+        <div class="num-card"><div class="label">断裂应变</div><div class="num" id="mechFracStrain">—</div></div>
+        <div class="num-card"><div class="label">韧性（曲线下面积）</div><div class="num" id="mechToughness">—</div></div>
+        <div class="num-card"><div class="label">是否呈现塑性平台</div><div class="num" id="mechPlasticFlag">—</div></div>
+      </div>
+      <div class="note">
+        <b>怎么用这个结果：</b> 非晶合金典型表现是"弹性段很长、屈服后几乎立即断裂"，塑性应变占比极小。如果你在做表面结构改性（比如声学超结构、表面晶化层）前后分别测一组曲线，把这几个数字并排对比，"断裂应变"和"韧性"的变化就是你判断改性是否真的有效的直接证据，比肉眼看曲线形状更可信。<br>
+        <b>注意：</b> 0.2%偏移法屈服点对纯弹性-脆断型材料（没有明显屈服平台）可能不够准确，结果仅供初筛，正式发表前请用配套实验软件复核。
+      </div>
+      <button class="btn secondary" id="mechExport">导出处理结果 CSV</button>
+    </div>
+  </div>
+
+</div>
+
+<script>
+const $=id=>document.getElementById(id);
+
+// ---------- Tab switching ----------
+document.querySelectorAll('.tab').forEach(t=>{
+  t.addEventListener('click',()=>{
+    document.querySelectorAll('.tab').forEach(x=>x.classList.remove('active'));
+    t.classList.add('active');
+    $('tab-xrd').classList.toggle('hidden', t.dataset.tab!=='xrd');
+    $('tab-mech').classList.toggle('hidden', t.dataset.tab!=='mech');
+  });
+});
+
+// ---------- generic CSV parse ----------
+function parseTwoColumn(text){
+  const lines=text.split(/\r?\n/).map(l=>l.trim()).filter(l=>l.length);
+  const data=[];
+  for(const line of lines){
+    const parts=line.split(/[,;\t]+|\s+/).filter(p=>p.length);
+    if(parts.length<2) continue;
+    const a=parseFloat(parts[0]), b=parseFloat(parts[1]);
+    if(!isNaN(a) && !isNaN(b)) data.push([a,b]);
+  }
+  return data;
+}
+
+function setupDrop(dropId, fileId, onLoad, onLoadMulti){
+  const drop=$(dropId), file=$(fileId);
+  drop.addEventListener('click',()=>file.click());
+  drop.addEventListener('dragover',e=>{e.preventDefault();drop.classList.add('drag');});
+  drop.addEventListener('dragleave',()=>drop.classList.remove('drag'));
+  drop.addEventListener('drop',e=>{
+    e.preventDefault(); drop.classList.remove('drag');
+    handleFiles(Array.from(e.dataTransfer.files));
+  });
+  file.addEventListener('change',()=>{ handleFiles(Array.from(file.files)); });
+  function handleFiles(files){
+    if(!files.length) return;
+    if(files.length===1 && !onLoadMulti){
+      readOne(files[0], (name,text)=>onLoad(name,text));
+    } else if(onLoadMulti){
+      onLoadMulti(files);
+    } else {
+      readOne(files[0], (name,text)=>onLoad(name,text));
+    }
+  }
+  function readOne(f, cb){
+    const reader=new FileReader();
+    reader.onload=ev=>cb(f.name, ev.target.result);
+    reader.readAsText(f);
+  }
+}
+function readFileAsText(f){
+  return new Promise((resolve)=>{
+    const reader=new FileReader();
+    reader.onload=ev=>resolve(ev.target.result);
+    reader.readAsText(f);
+  });
+}
+
+// ===================== XRD LOGIC (BATCH-CAPABLE) =====================
+let xrdData=null; // currently displayed detail data
+let xrdBatch=[]; // [{name, data, amorphFrac, cryst, peaks, haloPos, baseline, ySmooth, x, y}]
+
+setupDrop('xrdDrop','xrdFile',
+  (name,text)=>{ // single-file fallback path
+    handleXrdFiles([{name, text}]);
+  },
+  async (files)=>{
+    $('xrdProgress').classList.remove('hidden');
+    const list=[];
+    for(let i=0;i<files.length;i++){
+      const text = await readFileAsText(files[i]);
+      list.push({name:files[i].name, text});
+      $('xrdProgressBar').style.width = ((i+1)/files.length*100)+'%';
+      $('xrdProgressText').textContent = '读取中 '+(i+1)+' / '+files.length+' ...';
+    }
+    handleXrdFiles(list);
+  }
+);
+
+function handleXrdFiles(list){
+  $('xrdFilename').textContent = list.length===1 ? '已加载：'+list[0].name : '已加载 '+list.length+' 个文件，批量分析中…';
+  xrdBatch = [];
+  list.forEach(item=>{
+    const data = parseTwoColumn(item.text).sort((a,b)=>a[0]-b[0]);
+    if(data.length<10) return;
+    const r = analyzeXRD(data);
+    r.name = item.name;
+    r.data = data;
+    xrdBatch.push(r);
+  });
+  $('xrdProgress').classList.add('hidden');
+
+  if(xrdBatch.length>1){
+    $('xrdBatchPanel').classList.remove('hidden');
+    renderXrdBatchTable();
+    // show first by default
+    showXrdDetail(0);
+  } else if(xrdBatch.length===1){
+    $('xrdBatchPanel').classList.add('hidden');
+    showXrdDetail(0);
+  }
+}
+
+function analyzeXRD(data){
+  const n=data.length;
+  const x=data.map(d=>d[0]), y=data.map(d=>d[1]);
+  const ySmooth=smooth(y, Math.max(1,Math.floor(n/200)));
+  const window=Math.max(5,Math.floor(n/15));
+  let base=movingMin(data, window);
+  base=smooth(base, Math.max(2,Math.floor(n/40)));
+  const baseline=base;
+  const thresh=parseFloat($('xrdPeakThresh').value)||1.3;
+
+  function trapz(arr){
+    let s=0;
+    for(let i=1;i<arr.length;i++) s += (arr[i]+arr[i-1])/2 * (x[i]-x[i-1]);
+    return s;
+  }
+  const totalArea = trapz(ySmooth.map(v=>Math.max(0,v)));
+  const baseArea = trapz(baseline.map(v=>Math.max(0,v)));
+  const amorphFrac = Math.max(0,Math.min(1, baseArea/Math.max(totalArea,1e-9)));
+  const cryst = 1-amorphFrac;
+
+  const peaks=[];
+  for(let i=2;i<n-2;i++){
+    if(ySmooth[i] > baseline[i]*thresh &&
+       ySmooth[i] >= ySmooth[i-1] && ySmooth[i] >= ySmooth[i+1] &&
+       ySmooth[i] > ySmooth[i-2] && ySmooth[i] > ySmooth[i+2]){
+      peaks.push({pos:x[i], intensity:ySmooth[i]});
+    }
+  }
+  const merged=[];
+  for(const p of peaks){
+    if(merged.length && Math.abs(p.pos-merged[merged.length-1].pos)<1.0){
+      if(p.intensity>merged[merged.length-1].intensity) merged[merged.length-1]=p;
+    } else merged.push(p);
+  }
+  let haloIdx=0; for(let i=1;i<n;i++) if(baseline[i]>baseline[haloIdx]) haloIdx=i;
+
+  return {x,y,baseline,ySmooth,amorphFrac,cryst,peaks:merged,haloPos:x[haloIdx]};
+}
+
+function renderXrdBatchTable(){
+  $('xrdBatchCount').textContent = xrdBatch.length;
+  const sortKey=$('xrdSortKey').value, filterKey=$('xrdFilterKey').value;
+  let rows = xrdBatch.map((r,i)=>({...r, idx:i}));
+  if(filterKey==='flagged') rows = rows.filter(r=>r.peaks.length>0);
+  if(sortKey==='cryst_desc') rows.sort((a,b)=>b.cryst-a.cryst);
+  else if(sortKey==='cryst_asc') rows.sort((a,b)=>a.cryst-b.cryst);
+  else if(sortKey==='peaks_desc') rows.sort((a,b)=>b.peaks.length-a.peaks.length);
+  else if(sortKey==='name') rows.sort((a,b)=>a.name.localeCompare(b.name));
+
+  const tbody=$('xrdBatchTable').querySelector('tbody');
+  tbody.innerHTML='';
+  rows.forEach((r,displayIdx)=>{
+    const tr=document.createElement('tr');
+    tr.style.cursor='pointer';
+    const flagged = r.peaks.length>0;
+    tr.innerHTML = '<td>'+(displayIdx+1)+'</td><td>'+r.name+'</td>'+
+      '<td>'+(r.amorphFrac*100).toFixed(1)+'%</td>'+
+      '<td>'+(r.cryst*100).toFixed(1)+'%</td>'+
+      '<td>'+r.peaks.length+'</td>'+
+      '<td>'+r.haloPos.toFixed(1)+'°</td>'+
+      '<td style="color:'+(flagged?'var(--red)':'var(--green)')+'">'+(flagged?'⚠ 可能晶化':'✓ 纯非晶')+'</td>';
+    tr.addEventListener('click',()=>showXrdDetail(r.idx));
+    tbody.appendChild(tr);
+  });
+}
+$('xrdSortKey') && $('xrdSortKey').addEventListener('change', renderXrdBatchTable);
+$('xrdFilterKey') && $('xrdFilterKey').addEventListener('change', renderXrdBatchTable);
+$('xrdBatchClear') && $('xrdBatchClear').addEventListener('click', ()=>{
+  xrdBatch=[]; $('xrdBatchPanel').classList.add('hidden'); $('xrdResultPanel').classList.add('hidden');
+  $('xrdFilename').textContent=''; $('xrdFile').value='';
+});
+$('xrdBatchExport') && $('xrdBatchExport').addEventListener('click',()=>{
+  let csv='filename,amorphous_fraction,crystallinity,peak_count,halo_center_2theta,status\n';
+  xrdBatch.forEach(r=>{
+    csv += [r.name,(r.amorphFrac*100).toFixed(2)+'%',(r.cryst*100).toFixed(2)+'%',r.peaks.length,r.haloPos.toFixed(2),(r.peaks.length>0?'可能晶化':'纯非晶')].join(',')+'\n';
+  });
+  const blob=new Blob([csv],{type:'text/csv'});
+  const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download='xrd_batch_summary.csv'; a.click();
+});
+
+function showXrdDetail(idx){
+  const r = xrdBatch[idx];
+  if(!r) return;
+  xrdData = r.data;
+  $('xrdResultPanel').classList.remove('hidden');
+  $('xrdDetailTitle').textContent = xrdBatch.length>1 ? '详情 — '+r.name : '结果';
+  $('xrdAmorphFrac').textContent=(r.amorphFrac*100).toFixed(1)+'%';
+  $('xrdCryst').textContent=(r.cryst*100).toFixed(1)+'%';
+  $('xrdPeakCount').textContent=r.peaks.length;
+  $('xrdHaloPos').textContent=r.haloPos.toFixed(1)+'°';
+  const tbody=$('xrdPeakTable').querySelector('tbody');
+  tbody.innerHTML='';
+  [...r.peaks].sort((a,b)=>b.intensity-a.intensity).slice(0,12).forEach(p=>{
+    const tr=document.createElement('tr');
+    tr.innerHTML='<td>'+p.pos.toFixed(2)+'</td><td>'+p.intensity.toFixed(1)+'</td><td>—（需对照PDF卡片）</td>';
+    tbody.appendChild(tr);
+  });
+  drawXRD(r.x,r.y,r.baseline,r.peaks);
+  $('xrdResultPanel').scrollIntoView({behavior:'smooth', block:'nearest'});
+}
+
+$('xrdBaselineK').addEventListener('input',()=>{ if(xrdBatch.length) reanalyzeAll(); });
+$('xrdPeakThresh').addEventListener('input',()=>{ if(xrdBatch.length) reanalyzeAll(); });
+function reanalyzeAll(){
+  xrdBatch = xrdBatch.map(r=>{ const fresh=analyzeXRD(r.data); fresh.name=r.name; fresh.data=r.data; return fresh; });
+  if(xrdBatch.length>1) renderXrdBatchTable();
+  showXrdDetail(0);
+}
+
+function movingMin(data, window){
+  // crude rolling minimum-envelope for amorphous halo baseline estimate
+  const n=data.length, base=new Array(n);
+  for(let i=0;i<n;i++){
+    const lo=Math.max(0,i-window), hi=Math.min(n-1,i+window);
+    let m=Infinity;
+    for(let j=lo;j<=hi;j+=Math.max(1,Math.floor(window/10))){ if(data[j][1]<m) m=data[j][1]; }
+    base[i]=m;
+  }
+  return base;
+}
+function smooth(arr, w){
+  const n=arr.length, out=new Array(n);
+  for(let i=0;i<n;i++){
+    let s=0,c=0;
+    for(let j=Math.max(0,i-w); j<=Math.min(n-1,i+w); j++){ s+=arr[j]; c++; }
+    out[i]=s/c;
+  }
+  return out;
+}
+
+function drawXRD(x,y,baseline,peaks){
+  const canvas=$('xrdCanvas'), ctx=canvas.getContext('2d');
+  const W=canvas.width,H=canvas.height;
+  ctx.clearRect(0,0,W,H); ctx.fillStyle='#070A0D'; ctx.fillRect(0,0,W,H);
+  const xMin=Math.min(...x), xMax=Math.max(...x);
+  const yMax=Math.max(...y)*1.05, yMin=0;
+  const plotX=v=>60+(v-xMin)/(xMax-xMin)*(W-100);
+  const plotY=v=>H-50-(v-yMin)/(yMax-yMin)*(H-100);
+
+  ctx.strokeStyle='#1A1F26'; ctx.lineWidth=1; ctx.font='18px IBM Plex Mono'; ctx.fillStyle='#5A6270';
+  for(let i=0;i<=5;i++){
+    const xv=xMin+(xMax-xMin)*i/5;
+    const xx=plotX(xv);
+    ctx.beginPath();ctx.moveTo(xx,40);ctx.lineTo(xx,H-50);ctx.stroke();
+    ctx.fillText(xv.toFixed(0)+'°',xx-15,H-25);
+  }
+  ctx.beginPath();ctx.moveTo(60,H-50);ctx.lineTo(W-40,H-50);ctx.stroke();
+
+  // baseline (violet)
+  ctx.strokeStyle='#B79CF5'; ctx.lineWidth=2; ctx.setLineDash([5,4]);
+  ctx.beginPath();
+  for(let i=0;i<x.length;i++){ const px=plotX(x[i]),py=plotY(baseline[i]); if(i===0)ctx.moveTo(px,py);else ctx.lineTo(px,py); }
+  ctx.stroke(); ctx.setLineDash([]);
+
+  // main curve (amber)
+  ctx.strokeStyle='#FFB000'; ctx.lineWidth=2.5;
+  ctx.beginPath();
+  for(let i=0;i<x.length;i++){ const px=plotX(x[i]),py=plotY(y[i]); if(i===0)ctx.moveTo(px,py);else ctx.lineTo(px,py); }
+  ctx.stroke();
+
+  // peaks (red dots)
+  ctx.fillStyle='#E2574C';
+  peaks.forEach(p=>{
+    const px=plotX(p.pos), py=plotY(p.intensity);
+    ctx.beginPath(); ctx.arc(px,py,5,0,Math.PI*2); ctx.fill();
+  });
+
+  ctx.fillStyle='#8A92A0'; ctx.font='18px IBM Plex Mono';
+  ctx.fillText('2θ (°) →', W/2-40, H-5);
+}
+
+$('xrdExport').addEventListener('click',()=>{
+  if(!xrdData) return;
+  let csv='2theta,intensity\n'+xrdData.map(d=>d[0]+','+d[1]).join('\n');
+  const blob=new Blob([csv],{type:'text/csv'});
+  const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download='xrd_processed.csv'; a.click();
+});
+
+// ===================== MECH LOGIC (BATCH-CAPABLE) =====================
+let mechBatch=[];
+
+$('isRaw').addEventListener('change',()=>{
+  $('rawConvertRow').classList.toggle('hidden', $('isRaw').value!=='yes');
+  if(mechBatch.length) reanalyzeAllMech();
+});
+[$('strainUnit'),$('L0'),$('A0')].forEach(el=>el.addEventListener('input',()=>{ if(mechBatch.length) reanalyzeAllMech(); }));
+
+setupDrop('mechDrop','mechFile',
+  (name,text)=>{ handleMechFiles([{name,text}]); },
+  async (files)=>{
+    $('mechProgress').classList.remove('hidden');
+    const list=[];
+    for(let i=0;i<files.length;i++){
+      const text = await readFileAsText(files[i]);
+      list.push({name:files[i].name, text});
+      $('mechProgressBar').style.width = ((i+1)/files.length*100)+'%';
+      $('mechProgressText').textContent = '读取中 '+(i+1)+' / '+files.length+' ...';
+    }
+    handleMechFiles(list);
+  }
+);
+
+function handleMechFiles(list){
+  $('mechFilename').textContent = list.length===1 ? '已加载：'+list[0].name : '已加载 '+list.length+' 个文件，批量分析中…';
+  mechBatch = list.map(item=>{
+    const raw = parseTwoColumn(item.text);
+    return {name:item.name, raw};
+  }).filter(r=>r.raw.length>=10);
+  $('mechProgress').classList.add('hidden');
+  reanalyzeAllMech();
+}
+
+function convertMechPts(raw){
+  let pts = raw.map(d=>[d[0],d[1]]);
+  if($('strainUnit').value==='pct') pts=pts.map(p=>[p[0]/100,p[1]]);
+  if($('isRaw').value==='yes'){
+    const L0=parseFloat($('L0').value), A0=parseFloat($('A0').value);
+    pts=pts.map(p=>[p[0]/L0, p[1]/A0]);
+  }
+  return pts.filter(p=>p[0]>=0).sort((a,b)=>a[0]-b[0]);
+}
+
+function analyzeMech(raw){
+  const pts = convertMechPts(raw);
+  const strain=pts.map(p=>p[0]), stress=pts.map(p=>p[1]);
+  const n=pts.length;
+  const maxStress=Math.max(...stress);
+  const elasticPts=pts.filter(p=>p[1] <= 0.4*maxStress && p[1]>0);
+  let E=0;
+  if(elasticPts.length>3){
+    const sx=elasticPts.map(p=>p[0]), sy=elasticPts.map(p=>p[1]);
+    const mx=sx.reduce((a,b)=>a+b,0)/sx.length, my=sy.reduce((a,b)=>a+b,0)/sy.length;
+    let num=0,den=0;
+    for(let i=0;i<sx.length;i++){ num+=(sx[i]-mx)*(sy[i]-my); den+=(sx[i]-mx)**2; }
+    E = den>0 ? num/den : 0;
+  }
+  let yieldPt=null;
+  for(let i=1;i<n;i++){
+    const offsetStress1 = E*(strain[i-1]-0.002), offsetStress2 = E*(strain[i]-0.002);
+    if((stress[i-1]-offsetStress1)*(stress[i]-offsetStress2) <= 0 && strain[i]>0.002){
+      yieldPt = {strain:strain[i], stress:stress[i]}; break;
+    }
+  }
+  let utsIdx=0; for(let i=1;i<n;i++) if(stress[i]>stress[utsIdx]) utsIdx=i;
+  const fracStrain = strain[n-1], uts = stress[utsIdx];
+  let toughness=0;
+  for(let i=1;i<n;i++) toughness += (stress[i]+stress[i-1])/2*(strain[i]-strain[i-1]);
+  let plasticFlag='不明显（脆断型）';
+  if(yieldPt){
+    const span = fracStrain - yieldPt.strain;
+    plasticFlag = span>0.005 ? '有明显塑性 (~'+(span*100).toFixed(2)+'%)' : '几乎无塑性';
+  }
+  return {pts,strain,stress,E,yieldPt,utsIdx,uts,fracStrain,toughness,plasticFlag,n};
+}
+
+function reanalyzeAllMech(){
+  mechBatch = mechBatch.map(r=>({name:r.name, raw:r.raw, ...analyzeMech(r.raw)}));
+  if(mechBatch.length>1){
+    $('mechBatchPanel').classList.remove('hidden');
+    renderMechBatchTable();
+    showMechDetail(0);
+  } else if(mechBatch.length===1){
+    $('mechBatchPanel').classList.add('hidden');
+    showMechDetail(0);
+  }
+}
+
+function renderMechBatchTable(){
+  $('mechBatchCount').textContent = mechBatch.length;
+  const sortKey = $('mechSortKey').value;
+  let rows = mechBatch.map((r,i)=>({...r, idx:i}));
+  if(sortKey==='frac_desc') rows.sort((a,b)=>b.fracStrain-a.fracStrain);
+  else if(sortKey==='frac_asc') rows.sort((a,b)=>a.fracStrain-b.fracStrain);
+  else if(sortKey==='uts_desc') rows.sort((a,b)=>b.uts-a.uts);
+  else if(sortKey==='name') rows.sort((a,b)=>a.name.localeCompare(b.name));
+
+  const tbody=$('mechBatchTable').querySelector('tbody');
+  tbody.innerHTML='';
+  rows.forEach((r,displayIdx)=>{
+    const tr=document.createElement('tr');
+    tr.style.cursor='pointer';
+    const Etxt = r.E>=1000 ? (r.E/1000).toFixed(1)+' GPa' : r.E.toFixed(0)+' MPa';
+    tr.innerHTML = '<td>'+(displayIdx+1)+'</td><td>'+r.name+'</td>'+
+      '<td>'+Etxt+'</td>'+
+      '<td>'+(r.yieldPt?r.yieldPt.stress.toFixed(0)+' MPa':'—')+'</td>'+
+      '<td>'+r.uts.toFixed(0)+' MPa</td>'+
+      '<td>'+(r.fracStrain*100).toFixed(2)+'%</td>'+
+      '<td>'+r.toughness.toFixed(2)+' MJ/m³</td>'+
+      '<td>'+r.plasticFlag+'</td>';
+    tr.addEventListener('click',()=>showMechDetail(r.idx));
+    tbody.appendChild(tr);
+  });
+}
+$('mechSortKey') && $('mechSortKey').addEventListener('change', renderMechBatchTable);
+$('mechBatchClear') && $('mechBatchClear').addEventListener('click', ()=>{
+  mechBatch=[]; $('mechBatchPanel').classList.add('hidden'); $('mechResultPanel').classList.add('hidden');
+  $('mechFilename').textContent=''; $('mechFile').value='';
+});
+$('mechBatchExport') && $('mechBatchExport').addEventListener('click',()=>{
+  let csv='filename,E_MPa,yield_MPa,UTS_MPa,fracture_strain_pct,toughness_MJm3,plastic_flag\n';
+  mechBatch.forEach(r=>{
+    csv += [r.name,r.E.toFixed(1),(r.yieldPt?r.yieldPt.stress.toFixed(1):''),r.uts.toFixed(1),(r.fracStrain*100).toFixed(3),r.toughness.toFixed(3),'"'+r.plasticFlag+'"'].join(',')+'\n';
+  });
+  const blob=new Blob([csv],{type:'text/csv'});
+  const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download='mech_batch_summary.csv'; a.click();
+});
+
+function showMechDetail(idx){
+  const r = mechBatch[idx];
+  if(!r) return;
+  $('mechResultPanel').classList.remove('hidden');
+  $('mechDetailTitle').textContent = mechBatch.length>1 ? '详情 — '+r.name : '结果';
+  $('mechE').textContent = r.E>=1000 ? (r.E/1000).toFixed(1)+' GPa' : r.E.toFixed(0)+' MPa';
+  $('mechYield').textContent = r.yieldPt ? r.yieldPt.stress.toFixed(0)+' MPa' : '未检出';
+  $('mechUTS').textContent = r.uts.toFixed(0)+' MPa';
+  $('mechFracStrain').textContent = (r.fracStrain*100).toFixed(2)+'%';
+  $('mechToughness').textContent = r.toughness.toFixed(2)+' MJ/m³';
+  $('mechPlasticFlag').textContent = r.plasticFlag;
+  drawMech(r.strain,r.stress,r.E,r.yieldPt,r.utsIdx,r.n);
+  window._mechProcessed = r.pts;
+  $('mechResultPanel').scrollIntoView({behavior:'smooth', block:'nearest'});
+}
+
+function drawMech(strain,stress,E,yieldPt,utsIdx,n){
+  const canvas=$('mechCanvas'), ctx=canvas.getContext('2d');
+  const W=canvas.width,H=canvas.height;
+  ctx.clearRect(0,0,W,H); ctx.fillStyle='#070A0D'; ctx.fillRect(0,0,W,H);
+  const xMax=Math.max(...strain)*1.05, yMax=Math.max(...stress)*1.1;
+  const plotX=v=>60+v/xMax*(W-100);
+  const plotY=v=>H-50-v/yMax*(H-100);
+
+  ctx.strokeStyle='#1A1F26'; ctx.lineWidth=1; ctx.font='18px IBM Plex Mono'; ctx.fillStyle='#5A6270';
+  for(let i=0;i<=5;i++){
+    const xv=xMax*i/5; const xx=plotX(xv);
+    ctx.beginPath();ctx.moveTo(xx,40);ctx.lineTo(xx,H-50);ctx.stroke();
+    ctx.fillText((xv*100).toFixed(1)+'%',xx-20,H-25);
+  }
+  ctx.beginPath();ctx.moveTo(60,H-50);ctx.lineTo(W-40,H-50);ctx.stroke();
+
+  // main curve
+  ctx.strokeStyle='#FFB000'; ctx.lineWidth=2.5;
+  ctx.beginPath();
+  for(let i=0;i<n;i++){ const px=plotX(strain[i]),py=plotY(stress[i]); if(i===0)ctx.moveTo(px,py);else ctx.lineTo(px,py); }
+  ctx.stroke();
+
+  // elastic fit line
+  if(E>0){
+    ctx.strokeStyle='#4FD8E8'; ctx.lineWidth=2; ctx.setLineDash([6,4]);
+    ctx.beginPath();
+    const s1=0, s2=Math.min(xMax, (Math.max(...stress)*0.5)/E);
+    ctx.moveTo(plotX(s1),plotY(E*s1)); ctx.lineTo(plotX(s2),plotY(E*s2));
+    ctx.stroke(); ctx.setLineDash([]);
+  }
+  // yield marker
+  if(yieldPt){
+    ctx.fillStyle='#E2574C';
+    ctx.beginPath(); ctx.arc(plotX(yieldPt.strain),plotY(yieldPt.stress),6,0,Math.PI*2); ctx.fill();
+  }
+  // fracture marker
+  ctx.fillStyle='#E2574C';
+  ctx.beginPath(); ctx.arc(plotX(strain[n-1]),plotY(stress[n-1]),6,0,Math.PI*2); ctx.fill();
+
+  ctx.fillStyle='#8A92A0'; ctx.font='18px IBM Plex Mono';
+  ctx.fillText('应变 →', W/2-30, H-5);
+}
+
+$('mechExport').addEventListener('click',()=>{
+  if(!window._mechProcessed) return;
+  let csv='strain,stress_MPa\n'+window._mechProcessed.map(p=>p[0]+','+p[1]).join('\n');
+  const blob=new Blob([csv],{type:'text/csv'});
+  const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download='mech_processed.csv'; a.click();
+});
+</script>
+</body>
+</html>
